@@ -1,0 +1,8 @@
+# game-derived data and binaries are not part of the source (see BUILD.md)
+data/
+engine/bin/
+dist/
+build/
+__pycache__/
+*.pyc
+app/registry.json
