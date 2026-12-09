@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.0.4
+- The blade no longer lights up while the saber is put away and the character plays an idle animation (night, cold, hot, desert, high place, waiting, map, waving, sitting...). The animation templates now list as blade off: Kliff's and Oongka's own idle variants (cd_kliff_basic_00 / cd_oongka_basic_00) for one- and two-handed sabers, and Damiane's put-away moves (cd_damian_basic_00: idles, relaxed walking, ship wheel...) for rapier sabers; the Female Kliff version gets both sets. The old put-away filter skipped every "damian" move because its attack filter matched "dam".
+- Sabers built with older versions keep the old behaviour. To get the fix, build the saber again with v1.0.4 and uninstall the old saber's mod.
+
 ## v1.0.3
 - The blade no longer stays lit on the hip or back: Kliff's and Oongka's one- and two-handed sabers list the put-away (sheathed) idle and walk moves as blade off, so the blade is lit only while drawn (new animset_1h / animset_2h templates).
 - Damiane's rapier sabers: draw and sheathe slide at the right time again, the blade is off on her hip and stays lit while she blocks (new animset_rapier template: blade on by default, plus off rows for every other weapon's draw and sheathe clip).

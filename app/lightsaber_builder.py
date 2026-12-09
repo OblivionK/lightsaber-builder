@@ -19,7 +19,7 @@ import build_saber, hilt, livepreview
 DATA = os.path.join(RES, "data")
 OLD_REG = os.path.join(HERE, "registry.json")                                  # old place next to the exe (wiped by exe rebuilds)
 REG = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "Lightsaber Builder", "registry.json") if FROZEN else OLD_REG
-APP_VERSION = "1.0.3"                                                          # shown in the title bar, bottom bar, --version and the exe file properties
+APP_VERSION = "1.0.4"                                                          # shown in the title bar, bottom bar, --version and the exe file properties
 NUMS = range(9808, 9900)
 FIN = [(k, v["label"]) for k, v in hilt.FINISHES.items()]
 BLADES = [("Blue", (0.20, 0.45, 1.00)), ("Green", (0.20, 1.00, 0.25)), ("Red", (1.00, 0.10, 0.08)), ("Purple", (0.62, 0.20, 1.00)),
