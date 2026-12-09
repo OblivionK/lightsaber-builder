@@ -107,8 +107,8 @@ class Live:
         return t
 
     # ---- the assembled saber (pac space, metres)
-    def placed(self, pid, slot, style):
-        k = (pid, slot, style); v = self.cache.get(k)
+    def placed(self, pid, slot, style, ori=(False, 0.0)):
+        k = (pid, slot, style, ori); v = self.cache.get(k)
         if v is not None: return v
         pr = self.parts; rig = self.rigs.get(style) or self.rigs.setdefault(style, pr.rig(style))
         m = self.sample(pid); P, N, T, B = m["P"], m["N"], m["T"], m["B"]
@@ -117,6 +117,7 @@ class Live:
             q, t = hilt.socket_global(pr, rig, sk); P = hilt.qrot(q, P) + t; N = hilt.qrot(q, N); T = hilt.qrot(q, T); B = hilt.qrot(q, B)
         fl = lambda a: np.c_[a[:, 0], -a[:, 1], -a[:, 2]]
         P = fl(P) * 0.01; N, T, B = fl(N), fl(T), fl(B)
+        if ori[0] or ori[1]: P, N, T, B = hilt.apply_orient(ori[0], -ori[1], P, N, T, B)   # grip flip / spin, same as the build (pac space = rig turned 180 about x, so the spin sign flips)
         r = np.hypot(P[:, 0], P[:, 1]); inner = P[r < max(0.016, 0.5 * r.max())]
         v = dict(P=P, N=N, T=T, B=B, F=m["F"][:, [0, 2, 1]], UV=m["UV"], uvarea=m["uvarea"],
                  z=(float(P[:, 2].min()), float(P[:, 2].max())), top=float((inner if len(inner) else P)[:, 2].min()))
@@ -124,9 +125,9 @@ class Live:
 
     def assemble(self, recipe):
         style = hilt.rig_style(self.parts, recipe); order = hilt.slots_of(recipe)
-        key = tuple(recipe.get(s) for s in hilt.ORDER)
+        key = tuple(recipe.get(s) for s in hilt.ORDER) + tuple(hilt.orient(recipe, s) for s in hilt.GRIP_ORIENT)
         if self._asm and self._asm[0] == key: return self._asm[1]
-        pl = [self.placed(recipe[s], s, style) for s in order]
+        pl = [self.placed(recipe[s], s, style, hilt.orient(recipe, s)) for s in order]
         mv = lambda i, d: dict(pl[i], P=pl[i]["P"] - [0, 0, d * 0.01], z=(pl[i]["z"][0] - d * 0.01, pl[i]["z"][1] - d * 0.01))   # rig cm up
         d2 = 0.0
         if "grip2" in order:                                            # pac z = -rig z / 100

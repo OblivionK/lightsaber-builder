@@ -128,6 +128,31 @@ def pommel_shift(parts, recipe, grip_bottom, pommel_top, base=0.0):
     return grip_bottom + (3.5 if g == "survivor" else 0.0) - pommel_top          # FO EndCap: 3.5 cm over a Survivor grip end, flush on a FO sleeve
 
 
+GRIP_ORIENT = ("grip", "grip2")                                                  # slots that can be flipped / rotated (Dakota 2026-12-09)
+
+
+def orient(recipe, slot):
+    """(flip, degrees) for a grip slot from the recipe keys <slot>_flip / <slot>_rot; old recipes -> (False, 0)"""
+    if slot not in GRIP_ORIENT: return False, 0.0
+    return bool(recipe.get(slot + "_flip")), float(recipe.get(slot + "_rot") or 0) % 360
+
+
+def apply_orient(flip, deg, *arrs, pos=0):
+    """turn a part about the hilt axis (x = y = 0, z along the hilt): flip = end over end (180 deg about x through the part's own z middle, so
+    it keeps its z extent and stays flush with its neighbours), deg = spin about z.  arrs: positions first (index pos), then direction arrays.
+    A rotation, not a mirror: face winding stays as it is."""
+    out = [a.copy() for a in arrs]
+    if flip:
+        P = out[pos]; c = (P[:, 2].min() + P[:, 2].max()) / 2
+        for i, a in enumerate(out):
+            a[:, 1] = -a[:, 1]; a[:, 2] = (2 * c - a[:, 2]) if i == pos else -a[:, 2]
+    if deg:
+        t = np.radians(deg); cs, sn = np.cos(t), np.sin(t)
+        for a in out:
+            x, y = a[:, 0].copy(), a[:, 1].copy(); a[:, 0] = cs * x - sn * y; a[:, 1] = sn * x + cs * y
+    return out
+
+
 def stack(parts, recipe):
     """recipe: {emitter, switch, grip, pommel: part ids (pommel may be "none")} -> list of pieces in pac space + info"""
     order = slots_of(recipe)
@@ -139,6 +164,8 @@ def stack(parts, recipe):
         sk = SLOT_SOCKET[slot]
         if sk:
             q, t = socket_global(parts, rig, sk); P = qrot(q, P) + t; N = qrot(q, N)
+        fl, dg = orient(recipe, slot)
+        if fl or dg: P, N = apply_orient(fl, dg, P, N)
         pieces.append(dict(slot=slot, id=pid, P=P, N=N, F=m["F"].astype(np.int64), UV=m["UV"].astype(float)))
     d2 = 0.0
     if "grip2" in order:

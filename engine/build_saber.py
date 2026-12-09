@@ -114,9 +114,10 @@ def build(recipe, out_dir, ver="v1", log=print):
     tpl = open(os.path.join(TPL, "paa_template.paa"), "rb").read()
     for k, v in clips.clips(tpl, pac_path, slide).items():
         F["0009/character/motion/%s/%s_%s.paa" % (wf, newpac, k)] = v
-    if bj["old"]: ax = open(os.path.join(bd, "animset.xml"), "rb").read().replace(refpac, newpac.encode())
-    else:                                                                     # 1H: the tested White Horn list; 2H / rapier: tools\make_animsets.py
-        ax = open(os.path.join(TPL, "whitehorn", "animset.xml") if cls == "1h" else os.path.join(TPL, "animset_%s.xml" % cls), "rb").read()
+    if bj["old"]:                               # White Horn: its tested list + the shared drawn-weapon moves (= animset_1h.xml); Dragon: default on, as tested
+        ax = open(os.path.join(TPL, "animset_1h.xml") if bj["base"] == "whitehorn" else os.path.join(bd, "animset.xml"), "rb").read().replace(refpac, newpac.encode())
+    else:                                       # tools\make_animsets.py (1H = the tested White Horn list + shared drawn-weapon moves, v1.0.2)
+        ax = open(os.path.join(TPL, "animset_%s.xml" % cls), "rb").read()
         ax = re.sub(rb"cd_ph[mw]_01_sword_9806", newpac.encode(), ax)
     assert newpac.encode() in ax and b"9806" not in ax
     F["0009/character/descriptors/animationset/%s/%s.animset.xml" % (wf, newpac)] = ax
