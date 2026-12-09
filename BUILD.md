@@ -1,6 +1,6 @@
 # Lightsaber Builder: source code and build steps
 
-This folder holds the full Python source of **LightsaberBuilder.exe** (Lightsaber Builder v1.0.1 for Crimson Desert 2.06).
+This folder holds the full Python source of **LightsaberBuilder.exe** (Lightsaber Builder v1.0.2 for Crimson Desert 2.06).
 The exe is a PyInstaller bundle of exactly these files plus a data folder. Nothing else is compiled into it.
 
 ## What is in here
