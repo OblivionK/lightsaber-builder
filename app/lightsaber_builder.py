@@ -2,6 +2,7 @@ r"""Lightsaber Builder - pick Jedi Survivor / Jedi Fallen Order hilt parts (they
   GUI:  LightsaberBuilder.exe            (or py -3 app\lightsaber_builder.py)
   CLI:  LightsaberBuilder.exe --recipe recipe.json [--out DIR] [--no-register]
         recipe keys: name, number (optional: next free), emitter, switch, grip, grip2 (optional second grip under the first), pommel ("none" = no pommel),
+        grip_flip / grip2_flip (optional, true = grip end over end), grip_rot / grip2_rot (optional, degrees about the hilt axis),
         finish, blade_rgb, base_sword (game item number of the base sword, e.g. 13810; old recipes: whitehorn / dragon)
   Screenshot: LightsaberBuilder.exe --screenshot FILE [--game survivor|fallen_order] [--select recipe.json]
 Item numbers 9808-9899 come from %APPDATA%/Lightsaber Builder/registry.json (dev: app/registry.json) (one entry per built saber; delete an entry to free its number).
@@ -50,7 +51,9 @@ def reg_save(r):
     os.makedirs(os.path.dirname(REG), exist_ok=True); json.dump(r, open(REG, "w", encoding="utf-8"), indent=1)
 
 
-RESERVED = {9890: "Base picker test 1H", 9891: "Base picker test 2H", 9892: "Base picker test rapier", 9893: "Dual Axe Saber Test", 9894: "Oongka 2H Saber Test"}  # built outside the app
+RESERVED = {9890: "Base picker test 1H", 9891: "Base picker test 2H", 9892: "Base picker test rapier", 9893: "Dual Axe Saber Test", 9894: "Oongka 2H Saber Test", 9895: "Damiane 2H Test",
+            9896: "Blade Stays Rapier Test", 9897: "Blade Stays 1H Test", 9898: "Blade Stays 2H Test", 9899: "Oongka Heavy Test",
+            9880: "Grip Flip Test", 9881: "Diag B Blend Only 1H", 9882: "Diag C Control 1H", 9883: "Diag D First Half 1H", 9884: "Diag E Second Half 1H", 9885: "Diag F Blend Small 1H", 9886: "Diag G Size Only 1H"}  # built outside the app
 
 
 def zip_numbers(folder):
@@ -96,7 +99,8 @@ def do_build(recipe, out_dir, register=True, log=say):
     if register:
         r["sabers"] = [s for s in r["sabers"] if s["number"] != recipe["number"]]
         r["sabers"].append(dict(number=recipe["number"], name=recipe["name"], zip=os.path.abspath(res["zip"]), built=time.strftime("%Y-%m-%d %H:%M"),
-                                recipe={k: recipe[k] for k in ("emitter", "switch", "grip", "grip2", "pommel", "finish", "blade_rgb", "base_sword") if k in recipe}))
+                                recipe={k: recipe[k] for k in ("emitter", "switch", "grip", "grip2", "pommel", "finish", "blade_rgb", "base_sword",
+                                                                 "grip_flip", "grip_rot", "grip2_flip", "grip2_rot") if k in recipe}))
         r["sabers"].sort(key=lambda s: s["number"]); reg_save(r)
     return res
 
@@ -107,7 +111,33 @@ def default_out():
 
 
 # ---------------------------------------------------------------- GUI
-PV_W, PV_H = 560, 800
+PV = {"w": 560, "h": 800}                          # preview size; made smaller on open when the screen is short (laptops, 150 % display scaling)
+SCREEN = {"work": None, "scale": None}            # test overrides (--workarea WxH, --scale): fake a small / scaled screen for the offscreen checks
+
+
+def dpi_aware():
+    """sharp text on 125 / 150 % display scaling instead of Windows stretching a blurry 100 % window (sizes are then real screen pixels)"""
+    import ctypes
+    try: ctypes.windll.shcore.SetProcessDpiAwareness(1)
+    except Exception:
+        try: ctypes.windll.user32.SetProcessDPIAware()
+        except Exception: pass
+
+
+def work_area(root):
+    """(x, y, w, h) of the desktop minus the taskbar on the window's monitor"""
+    if SCREEN["work"]: return (0, 0) + tuple(SCREEN["work"])
+    try:
+        import ctypes
+        from ctypes import wintypes
+        class MI(ctypes.Structure):
+            _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
+        u = ctypes.windll.user32; u.MonitorFromWindow.restype = ctypes.c_void_p
+        m = u.MonitorFromWindow(wintypes.HWND(int(root.wm_frame(), 16)), 2); mi = MI(); mi.cbSize = ctypes.sizeof(MI)
+        if u.GetMonitorInfoW(ctypes.c_void_p(m), ctypes.byref(mi)):
+            r = mi.rcWork; return r.left, r.top, r.right - r.left, r.bottom - r.top
+    except Exception: pass
+    return 0, 0, root.winfo_screenwidth(), root.winfo_screenheight() - 48
 
 
 OFFSCREEN = {"on": False}
@@ -139,7 +169,9 @@ def gui(screenshot=None, demo=None, game=None, select=None):
     cat = json.load(open(os.path.join(DATA, "catalog.json")))
     cat["grip2"] = [dict(id="none", style="", name="None", set_name=None, thumb="thumbs/none.png", game="any")] + list(cat["grip"])
     parts = hilt.Parts(DATA); lv = livepreview.Live(parts)
+    dpi_aware()
     root = tk.Tk(); root.title("Lightsaber Builder"); root.configure(bg="#1e1f24"); root.geometry("+6+6")
+    if SCREEN["scale"]: root.tk.call("tk", "scaling", SCREEN["scale"] * 96 / 72.0)   # test: fonts as on a scaled screen
     if OFFSCREEN["on"]: root.attributes("-alpha", 0.0)                       # invisible (fully transparent) while PrintWindow grabs it
     try: root.iconbitmap(os.path.join(DATA, "app.ico"))
     except Exception: pass
@@ -149,13 +181,26 @@ def gui(screenshot=None, demo=None, game=None, select=None):
     st.map("TRadiobutton", background=[("active", "#2a2c33")]); st.map("TCheckbutton", background=[("active", "#2a2c33")])
     st.configure("TLabelframe.Label", background="#1e1f24", foreground="#ffd35a", font=("Segoe UI", 10, "bold"))
     st.configure("TButton", padding=3); st.configure("Build.TButton", font=("Segoe UI", 12, "bold"), padding=8)
+    v_ori = {}                                                          # grip slot -> (flip BooleanVar, rotate degrees StringVar)
     sel = {"emitter": "Kenobi/Emitter", "switch": "Kenobi/RSwitch", "grip": "Kenobi/RGrip", "grip2": "none", "pommel": "Kenobi/Pommel"}
     v_fin = tk.StringVar(value="classic"); v_name = tk.StringVar(value="My Lightsaber")
     v_blade = tk.BooleanVar(value=True); v_zoom = tk.BooleanVar(value=True); v_out = tk.StringVar(value=default_out())
     v_status = tk.StringVar(value=""); v_info = tk.StringVar(value=""); v_game = tk.StringVar(value=game or "all")
     rgb = [list(BLADES[0][1])]; imgs = []
     view = {"yaw": 0.0, "tilt": 0.0, "hover": None, "drag": None, "sharp": None, "hov_job": None}
-    left = ttk.Frame(root); left.grid(row=0, column=0, sticky="nsew", padx=(8, 4), pady=6)
+    # left column = part rows + options in a scrolling area, the Build Mod bar pinned under it (always visible)
+    lwrap = ttk.Frame(root); lwrap.grid(row=0, column=0, sticky="nsew", padx=(8, 4), pady=6)
+    root.rowconfigure(0, weight=1); root.columnconfigure(0, weight=1)
+    bf = ttk.Frame(lwrap); bf.pack(side="bottom", fill="x", pady=(4, 0))
+    lsb = ttk.Scrollbar(lwrap, orient="vertical"); lcv = tk.Canvas(lwrap, bg="#1e1f24", highlightthickness=0, yscrollcommand=lsb.set)
+    lsb.configure(command=lcv.yview); lcv.pack(side="left", fill="both", expand=True)
+    left = ttk.Frame(lcv); lcv.create_window((0, 0), window=left, anchor="nw")
+    def left_fit(ev=None):
+        lcv.configure(scrollregion=(0, 0, left.winfo_reqwidth(), left.winfo_reqheight()))
+        if left.winfo_reqheight() > lcv.winfo_height() + 1:
+            if not lsb.winfo_ismapped(): lsb.pack(side="right", fill="y", before=lcv)
+        elif lsb.winfo_ismapped(): lsb.pack_forget(); lcv.yview_moveto(0)
+    left.bind("<Configure>", left_fit); lcv.bind("<Configure>", left_fit)
     right = ttk.Frame(root); right.grid(row=0, column=1, sticky="nsew", padx=(4, 8), pady=6)
     # ---------- preview (main element)
     pvl = tk.Label(right, bg="#18191e", bd=0, cursor="fleur"); pvl.pack()
@@ -171,12 +216,16 @@ def gui(screenshot=None, demo=None, game=None, select=None):
         r = dict(name=v_name.get(), emitter=sel["emitter"], switch=sel["switch"], grip=sel["grip"], pommel=sel["pommel"],
                  finish=v_fin.get(), blade_rgb=rgb[0], base_sword=b["iid"])
         if sel["grip2"] not in hilt.NONE: r["grip2"] = sel["grip2"]           # no second grip: the recipe stays as before
+        for k, (vf, vr) in v_ori.items():                               # only when used: unflipped / 0 deg recipes stay as before
+            if k == "grip2" and "grip2" not in r: continue
+            if vf.get(): r[k + "_flip"] = True
+            if int(vr.get() or 0): r[k + "_rot"] = int(vr.get())
         if b["cls"] != "1h": r["blade_length"] = build_saber.blade_length(r, b["cls"])   # 2H: longer blade (preview + build)
         return r
 
     def redraw(quality=1):
         try:
-            im, info = lv.draw(recipe(), PV_W, PV_H, yaw=view["yaw"], tilt=view["tilt"], zoom=v_zoom.get(), blade_on=v_blade.get(),
+            im, info = lv.draw(recipe(), PV["w"], PV["h"], yaw=view["yaw"], tilt=view["tilt"], zoom=v_zoom.get(), blade_on=v_blade.get(),
                                quality=quality, hover=view["hover"])
         except Exception as e:
             v_status.set("preview error: %s" % e); return
@@ -260,7 +309,13 @@ def gui(screenshot=None, demo=None, game=None, select=None):
 
     for slot, label in SLOTS:
         lf = ttk.LabelFrame(left, text=label); lf.pack(fill="x", pady=2)
-        names[slot] = tk.StringVar(); ttk.Label(lf, textvariable=names[slot]).pack(anchor="w", padx=4)
+        names[slot] = tk.StringVar(); hd = ttk.Frame(lf); hd.pack(fill="x"); ttk.Label(hd, textvariable=names[slot]).pack(side="left", padx=4)
+        if slot in hilt.GRIP_ORIENT:                                    # grip flip (end over end) + spin about the hilt axis, 15 deg steps
+            v_ori[slot] = (tk.BooleanVar(value=False), tk.StringVar(value="0"))
+            sp = tk.Spinbox(hd, values=[str(d) for d in range(0, 360, 15)], textvariable=v_ori[slot][1], width=4, wrap=True, state="readonly",
+                            command=lambda: redraw(), readonlybackground="#2a2c33", fg="#e6e6e6", buttonbackground="#2a2c33")
+            sp.pack(side="right", padx=(0, 4)); ttk.Label(hd, text="Rotate").pack(side="right", padx=(10, 3))
+            ttk.Checkbutton(hd, text="Flip", variable=v_ori[slot][0], command=lambda: redraw()).pack(side="right")
         cv = tk.Canvas(lf, height=70, width=640, bg="#1e1f24", highlightthickness=0); sb = ttk.Scrollbar(lf, orient="horizontal", command=cv.xview)
         cv.configure(xscrollcommand=sb.set); cv.pack(fill="x"); sb.pack(fill="x"); canv[slot] = cv
         fr = tk.Frame(cv, bg="#1e1f24"); cv.create_window((0, 0), window=fr, anchor="nw"); btns[slot] = {}; frames[slot] = fr
@@ -272,7 +327,7 @@ def gui(screenshot=None, demo=None, game=None, select=None):
             if GAME_LABEL.get(e.get("game")): tip += "  - " + GAME_LABEL[e["game"]]
             b.bind("<Enter>", lambda ev, s=slot, p=e["id"], t=tip: hover_on(s, p, t)); b.bind("<Leave>", lambda ev: hover_off())
         fr.update_idletasks(); cv.configure(scrollregion=cv.bbox("all"))
-        cv.bind("<MouseWheel>", lambda ev, c=cv: c.xview_scroll(-1 if ev.delta > 0 else 1, "units"))
+        cv._row = True
     ttk.Label(left, textvariable=v_status, foreground="#9ad1ff").pack(anchor="w")
     opt = ttk.Frame(left); opt.pack(fill="x", pady=2)
     f1 = ttk.LabelFrame(opt, text="Finish"); f1.grid(row=0, column=0, sticky="nsew", padx=(0, 4))
@@ -295,7 +350,6 @@ def gui(screenshot=None, demo=None, game=None, select=None):
     of = ttk.LabelFrame(left, text="Output folder"); of.pack(fill="x", pady=2)
     ttk.Entry(of, textvariable=v_out).pack(side="left", fill="x", expand=True, padx=4, pady=3)
     ttk.Button(of, text="Browse...", command=lambda: v_out.set(filedialog.askdirectory(initialdir=v_out.get()) or v_out.get())).pack(side="left", padx=4)
-    bf = ttk.Frame(left); bf.pack(fill="x", pady=4)
     bbtn = ttk.Button(bf, text="Build Mod", style="Build.TButton"); bbtn.pack(side="left")
     v_next = tk.StringVar(); ttk.Label(bf, textvariable=v_next).pack(side="left", padx=10)
 
@@ -348,11 +402,42 @@ def gui(screenshot=None, demo=None, game=None, select=None):
         if select.get("finish"): v_fin.set(select["finish"])
         if select.get("blade_rgb"): rgb[0] = list(select["blade_rgb"])
         if select.get("name"): v_name.set(select["name"])
+        for k, (vf, vr) in v_ori.items(): vf.set(bool(select.get(k + "_flip"))); vr.set(str(int(select.get(k + "_rot") or 0) % 360 // 15 * 15))
     apply_filter()
     for slot, _ in SLOTS: pick(slot, sel[slot], draw=False)
     set_base((select or {}).get("base_sword") or build_saber.DEFAULT_BASE, draw=False)
     if select and select.get("blade_rgb"): set_rgb(select["blade_rgb"], draw=False)
-    v_out.trace_add("write", lambda *a: reg_text()); reg_text(); redraw()
+    v_out.trace_add("write", lambda *a: reg_text()); reg_text()
+
+    def wheel(ev):
+        w, inleft = ev.widget, False
+        while w is not None:
+            if getattr(w, "_row", False): w.xview_scroll(-1 if ev.delta > 0 else 1, "units"); return
+            if w is lcv: inleft = True; break
+            w = getattr(w, "master", None)
+        if inleft and lsb.winfo_ismapped(): lcv.yview_scroll(-1 if ev.delta > 0 else 1, "units")
+    root.bind_all("<MouseWheel>", wheel)
+
+    def fit_screen():
+        """size the window to the screen's work area: smaller preview first, then the left column scrolls"""
+        root.update_idletasks()
+        wx, wy, ww, wh = work_area(root)
+        sc = float(root.tk.call("tk", "scaling")) * 72 / 96.0                    # 1.0 at 100 %, 1.5 at 150 %
+        chrome_h, chrome_w = int(40 * sc), int(16 * sc)                          # title bar + borders
+        avail_h, avail_w = wh - chrome_h, ww - chrome_w
+        extra_h = right.winfo_reqheight() - pvl.winfo_reqheight() + 12           # everything in the right column but the picture
+        h = max(300, min(800, avail_h - extra_h)); PV.update(h=h, w=int(h * 0.7))
+        lw = left.winfo_reqwidth() + 2
+        if lw + PV["w"] + int(40 * sc) > avail_w:                                 # narrow screen: preview gives way first
+            PV["w"] = max(260, avail_w - lw - int(40 * sc)); PV["h"] = min(PV["h"], int(PV["w"] / 0.7))
+        redraw()                                                                  # picture at the new size
+        lcv.configure(width=lw, height=min(left.winfo_reqheight(), max(200, avail_h - bf.winfo_reqheight() - 16)))
+        root.update_idletasks()
+        W = min(root.winfo_reqwidth(), avail_w); H = min(root.winfo_reqheight(), avail_h)
+        root.geometry("%dx%d+%d+%d" % (W, H, wx + max(0, (avail_w - W) // 2), wy))
+        root.minsize(min(W, int(640 * sc)), min(H, int(420 * sc)))
+        left_fit()
+    fit_screen()
 
     def warm():                                                 # fill the part cache in the background so every pick is instant
         for slot, _ in SLOTS:
@@ -393,7 +478,10 @@ def main():
     ap = argparse.ArgumentParser(description="Lightsaber Builder"); ap.add_argument("--recipe"); ap.add_argument("--out"); ap.add_argument("--no-register", action="store_true")
     ap.add_argument("--screenshot"); ap.add_argument("--demo"); ap.add_argument("--game"); ap.add_argument("--select")
     ap.add_argument("--offscreen", action="store_true", help="with --screenshot / --demo: invisible window, grabbed with PrintWindow")
+    ap.add_argument("--workarea", help=argparse.SUPPRESS); ap.add_argument("--scale", type=float, help=argparse.SUPPRESS)   # dev checks: fake screen size / scaling
     a = ap.parse_args(); OFFSCREEN["on"] = a.offscreen
+    if a.workarea: SCREEN["work"] = tuple(int(v) for v in a.workarea.lower().split("x"))
+    if a.scale: SCREEN["scale"] = a.scale
     if a.recipe:
         rc = json.load(open(a.recipe, encoding="utf-8")); out = a.out or default_out(); os.makedirs(out, exist_ok=True)
         res = do_build(rc, out, register=not a.no_register)
