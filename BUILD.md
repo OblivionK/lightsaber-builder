@@ -1,6 +1,6 @@
 # Lightsaber Builder: source code and build steps
 
-This folder holds the full Python source of **LightsaberBuilder.exe** (Lightsaber Builder v1.0.2 for Crimson Desert 2.06).
+This folder holds the full Python source of **LightsaberBuilder.exe** (Lightsaber Builder v1.0.3 for Crimson Desert 2.06).
 The exe is a PyInstaller bundle of exactly these files plus a data folder. Nothing else is compiled into it.
 
 ## What is in here
@@ -13,6 +13,7 @@ The exe is a PyInstaller bundle of exactly these files plus a data folder. Nothi
 | `engine/pac.py`, `dds.py`, `clips.py`, `field.py`, `prefab.py`, `cdhash.py` | Writers for the game's model (.pac), texture (.dds), animation clip (.paa), item record and prefab formats, plus the game's file-name hash. |
 | `engine/render.py`, `preview.py`, `livepreview.py` | Software renderer for the inventory icon, the check sheet and the live preview. |
 | `LightsaberBuilder.spec` | The PyInstaller spec used for the release exe. |
+| `version_info.txt` | Version resource for the exe's file properties (Windows). |
 | `requirements.txt` | Python packages, with the versions used for the release. |
 | `tools/unpack_base_library.py` | Release step after PyInstaller (see below). |
 | `tools/npz_to_mesh.py` | One-time converter used for v1.0.1: turns the part meshes from numpy `.npz` (zip) files into plain `.mesh` files. |

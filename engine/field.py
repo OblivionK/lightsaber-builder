@@ -51,6 +51,20 @@ def renumber(targets, ref_num, ref_title, num, title, stock=None):
     return out
 
 
+def restring(targets, fix):
+    """apply fix(str) -> str to every string in the targets; ints that are the hash of a changed string become the hash of the new one"""
+    smap = {x: fix(x) for x in _strings(targets, set())}; smap = {a: b for a, b in smap.items() if a != b}
+    hmap = {H(a): H(b) for a, b in smap.items()}
+    def walk(x):
+        if isinstance(x, dict): return {k: walk(v) for k, v in x.items()}
+        if isinstance(x, list): return [walk(v) for v in x]
+        if isinstance(x, bool) or x is None: return x
+        if isinstance(x, int): return hmap.get(x, x)
+        if isinstance(x, str): return smap.get(x, x)
+        return x
+    return walk(copy.deepcopy(targets))
+
+
 def leftovers(targets, ref_num, num=None):
     """strings / ints that still carry the template number (should be none).
     With num: keys already renumbered (1903 10<num>.., 1904<num-7000>.., 1904<num-8000>..) are skipped first, because their

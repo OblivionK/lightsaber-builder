@@ -3,6 +3,7 @@ r"""Lightsaber Builder - pick Jedi Survivor / Jedi Fallen Order hilt parts (they
   CLI:  LightsaberBuilder.exe --recipe recipe.json [--out DIR] [--no-register]
         recipe keys: name, number (optional: next free), emitter, switch, grip, grip2 (optional second grip under the first), pommel ("none" = no pommel),
         grip_flip / grip2_flip (optional, true = grip end over end), grip_rot / grip2_rot (optional, degrees about the hilt axis),
+        female_kliff (optional, 1H / 2H: Kliff on Damiane's body - the saber uses her side of the files and matchingtable_phw.xml),
         finish, blade_rgb, base_sword (game item number of the base sword, e.g. 13810; old recipes: whitehorn / dragon)
   Screenshot: LightsaberBuilder.exe --screenshot FILE [--game survivor|fallen_order] [--select recipe.json]
 Item numbers 9808-9899 come from %APPDATA%/Lightsaber Builder/registry.json (dev: app/registry.json) (one entry per built saber; delete an entry to free its number).
@@ -18,6 +19,7 @@ import build_saber, hilt, livepreview
 DATA = os.path.join(RES, "data")
 OLD_REG = os.path.join(HERE, "registry.json")                                  # old place next to the exe (wiped by exe rebuilds)
 REG = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "Lightsaber Builder", "registry.json") if FROZEN else OLD_REG
+APP_VERSION = "1.0.3"                                                          # shown in the title bar, bottom bar, --version and the exe file properties
 NUMS = range(9808, 9900)
 FIN = [(k, v["label"]) for k, v in hilt.FINISHES.items()]
 BLADES = [("Blue", (0.20, 0.45, 1.00)), ("Green", (0.20, 1.00, 0.25)), ("Red", (1.00, 0.10, 0.08)), ("Purple", (0.62, 0.20, 1.00)),
@@ -53,7 +55,7 @@ def reg_save(r):
 
 RESERVED = {9890: "Base picker test 1H", 9891: "Base picker test 2H", 9892: "Base picker test rapier", 9893: "Dual Axe Saber Test", 9894: "Oongka 2H Saber Test", 9895: "Damiane 2H Test",
             9896: "Blade Stays Rapier Test", 9897: "Blade Stays 1H Test", 9898: "Blade Stays 2H Test", 9899: "Oongka Heavy Test",
-            9880: "Grip Flip Test", 9881: "Diag B Blend Only 1H", 9882: "Diag C Control 1H", 9883: "Diag D First Half 1H", 9884: "Diag E Second Half 1H", 9885: "Diag F Blend Small 1H", 9886: "Diag G Size Only 1H"}  # built outside the app
+            9880: "Grip Flip Test", 9881: "Female Kliff 1H Test", 9882: "Female Kliff 2H Test", 9883: "Normal 1H Compat Test", 9884: "Normal 2H Compat Test", 9885: "Diag F Blend Small 1H", 9886: "Diag G Size Only 1H"}  # built outside the app
 
 
 def zip_numbers(folder):
@@ -100,7 +102,7 @@ def do_build(recipe, out_dir, register=True, log=say):
         r["sabers"] = [s for s in r["sabers"] if s["number"] != recipe["number"]]
         r["sabers"].append(dict(number=recipe["number"], name=recipe["name"], zip=os.path.abspath(res["zip"]), built=time.strftime("%Y-%m-%d %H:%M"),
                                 recipe={k: recipe[k] for k in ("emitter", "switch", "grip", "grip2", "pommel", "finish", "blade_rgb", "base_sword",
-                                                                 "grip_flip", "grip_rot", "grip2_flip", "grip2_rot") if k in recipe}))
+                                                                 "grip_flip", "grip_rot", "grip2_flip", "grip2_rot", "female_kliff") if k in recipe}))
         r["sabers"].sort(key=lambda s: s["number"]); reg_save(r)
     return res
 
@@ -170,7 +172,7 @@ def gui(screenshot=None, demo=None, game=None, select=None):
     cat["grip2"] = [dict(id="none", style="", name="None", set_name=None, thumb="thumbs/none.png", game="any")] + list(cat["grip"])
     parts = hilt.Parts(DATA); lv = livepreview.Live(parts)
     dpi_aware()
-    root = tk.Tk(); root.title("Lightsaber Builder"); root.configure(bg="#1e1f24"); root.geometry("+6+6")
+    root = tk.Tk(); root.title("Lightsaber Builder v" + APP_VERSION); root.configure(bg="#1e1f24"); root.geometry("+6+6")
     if SCREEN["scale"]: root.tk.call("tk", "scaling", SCREEN["scale"] * 96 / 72.0)   # test: fonts as on a scaled screen
     if OFFSCREEN["on"]: root.attributes("-alpha", 0.0)                       # invisible (fully transparent) while PrintWindow grabs it
     try: root.iconbitmap(os.path.join(DATA, "app.ico"))
@@ -220,6 +222,7 @@ def gui(screenshot=None, demo=None, game=None, select=None):
             if k == "grip2" and "grip2" not in r: continue
             if vf.get(): r[k + "_flip"] = True
             if int(vr.get() or 0): r[k + "_rot"] = int(vr.get())
+        if v_fem.get() and b["cls"] in ("1h", "2h"): r["female_kliff"] = True     # only when ticked: other recipes stay as before
         if b["cls"] != "1h": r["blade_length"] = build_saber.blade_length(r, b["cls"])   # 2H: longer blade (preview + build)
         return r
 
@@ -250,17 +253,24 @@ def gui(screenshot=None, demo=None, game=None, select=None):
     root.option_add("*TCombobox*Listbox.selectBackground", "#ffd35a"); root.option_add("*TCombobox*Listbox.selectForeground", "black")
     bfr = ttk.LabelFrame(right, text="Base sword (the saber copies its moves, stats and refining)"); bfr.pack(fill="x", pady=(8, 0))
     crow = ttk.Frame(bfr); crow.pack(fill="x", padx=4)
-    bcb = ttk.Combobox(bfr, textvariable=v_bsel, state="readonly", width=46, font=("Segoe UI", 10)); bcb.pack(anchor="w", padx=4, pady=3)
+    brow = ttk.Frame(bfr); brow.pack(fill="x", padx=4, pady=3)
+    bcb = ttk.Combobox(brow, textvariable=v_bsel, state="readonly", width=40, font=("Segoe UI", 10)); bcb.pack(side="left")
+    v_fem = tk.BooleanVar(value=False)                                  # female Kliff version (Kliff on Damiane's body + moves), 1H / 2H only
+    fem_cb = ttk.Checkbutton(brow, text="Female Kliff version", variable=v_fem, command=lambda: set_base(sel["base"], draw=False)); fem_cb.pack(side="left", padx=(10, 0))
     ttk.Label(bfr, textvariable=v_bnote, foreground="#9a9aa4", wraplength=540, justify="left").pack(anchor="w", padx=4, pady=(0, 3))
     NOTE = {"1h": "Kliff, and Oongka when he dual wields. Hilt on the hip; the blade extends when drawn. Works in either hand and dual wielded.",
             "2h": "Kliff and Oongka. Hilt carried on the back, held with both hands, so Grip 2 is added for the second hand (you can change it). Blade 1.10 m.",
             "rapier": "For Damiane: hilt on her hip. Uses her own animation table (matchingtable_phw.xml).",
             "dual": "Old test type (hidden): copies a one-handed axe for Oongka."}
+    NOTE_FEMALE = ("Female Kliff version: only for mods that put Kliff on Damiane's body and moves (e.g. a female Kliff character mod). "
+                   "Uses Damiane's animation table (matchingtable_phw.xml), like the rapier sabers.")
 
     def set_base(iid, draw=True):
         b = BYID[int(build_saber.OLDTPL.get(str(iid).lower(), iid))]; old = BYID[sel["base"]]["cls"]; sel["base"] = b["iid"]; v_cls.set(b["cls"])
         lst = [x for x in BASES if x["cls"] == b["cls"]]; bcb.configure(values=[x["name"] for x in lst]); v_bsel.set(b["name"]); bcb._ids = [x["iid"] for x in lst]
-        v_bnote.set("%s, game item %d. %s" % (CLASS_NAMES[b["cls"]], b["iid"], NOTE[b["cls"]]))
+        fem_cb.state(["!disabled"] if b["cls"] in ("1h", "2h") else ["disabled"])
+        fem = v_fem.get() and b["cls"] in ("1h", "2h")
+        v_bnote.set("%s, game item %d. %s" % (CLASS_NAMES[b["cls"]], b["iid"], NOTE_FEMALE if fem else NOTE[b["cls"]]))
         if names.get("grip2"):
             if b["cls"] == "2h" and old != "2h" and sel["grip2"] in hilt.NONE:          # second hand needs a second grip
                 auto_g2["on"] = True; pick("grip2", sel["grip"], draw=False)
@@ -352,6 +362,7 @@ def gui(screenshot=None, demo=None, game=None, select=None):
     ttk.Button(of, text="Browse...", command=lambda: v_out.set(filedialog.askdirectory(initialdir=v_out.get()) or v_out.get())).pack(side="left", padx=4)
     bbtn = ttk.Button(bf, text="Build Mod", style="Build.TButton"); bbtn.pack(side="left")
     v_next = tk.StringVar(); ttk.Label(bf, textvariable=v_next).pack(side="left", padx=10)
+    tk.Label(bf, text="v" + APP_VERSION, fg="#8a8f98", bg="#1e1f24").pack(side="left", padx=6)
 
     # ---------- registry dialog
     def reg_text():
@@ -402,6 +413,7 @@ def gui(screenshot=None, demo=None, game=None, select=None):
         if select.get("finish"): v_fin.set(select["finish"])
         if select.get("blade_rgb"): rgb[0] = list(select["blade_rgb"])
         if select.get("name"): v_name.set(select["name"])
+        v_fem.set(bool(select.get("female_kliff")))
         for k, (vf, vr) in v_ori.items(): vf.set(bool(select.get(k + "_flip"))); vr.set(str(int(select.get(k + "_rot") or 0) % 360 // 15 * 15))
     apply_filter()
     for slot, _ in SLOTS: pick(slot, sel[slot], draw=False)
@@ -475,7 +487,7 @@ def gui(screenshot=None, demo=None, game=None, select=None):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Lightsaber Builder"); ap.add_argument("--recipe"); ap.add_argument("--out"); ap.add_argument("--no-register", action="store_true")
+    ap = argparse.ArgumentParser(description="Lightsaber Builder v" + APP_VERSION); ap.add_argument("--version", action="version", version="Lightsaber Builder v" + APP_VERSION); ap.add_argument("--recipe"); ap.add_argument("--out"); ap.add_argument("--no-register", action="store_true")
     ap.add_argument("--screenshot"); ap.add_argument("--demo"); ap.add_argument("--game"); ap.add_argument("--select")
     ap.add_argument("--offscreen", action="store_true", help="with --screenshot / --demo: invisible window, grabbed with PrintWindow")
     ap.add_argument("--workarea", help=argparse.SUPPRESS); ap.add_argument("--scale", type=float, help=argparse.SUPPRESS)   # dev checks: fake screen size / scaling

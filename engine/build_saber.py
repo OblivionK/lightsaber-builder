@@ -57,6 +57,61 @@ def tex_block(t, num, tag, keys):
     return t
 
 
+# ---------------------------------------------------------------- female Kliff (Kliff on Damiane's body + animations, e.g. Khione95's
+# Character Creator - Female / Character Swap): the saber lives on Damiane's side (2_phw, cd_phw_01_sword_N = the rapier naming, so the
+# shared matchingtable_phw.xml already has its block), length-preserving renames as in 126ddd's tested recipe (Nexus 2026-12-09):
+# 1_pc/1_phm -> 1_pc/2_phw, 01_phm -> 02_phw, cd_phm_0X_sword_N -> cd_phw_0X_sword_N, Kliff's 1H sockets -> cd_phw_01_sword_0002_l /
+# _0002_r_in; the item icon keeps its cd_phm name (renamed, the hotbar icon vanished).  Animset: all three move lists, blade on by default.
+# Sockets are NOT renamed (v2, 2026-12-09): Damiane has no cd_phw_02_sword_0015_in / cd_phw_01_sword_0002_r_in socket files, and the female 2H
+# v1 test showed a scabbard on her back; Kliff's own socket files work on her body (his vanilla swords do).
+SOCKET = re.compile(rb"character/descriptors/socketbonedata/[A-Za-z0-9_/]+\.sockets\.xml")
+FEMALE_MAX_BYTES = 520 * 1024                     # animsets over ~550 KB stopped working in game (2026-12-09)
+
+
+def _female_bytes(b, num):
+    keep = SOCKET.findall(b); b = SOCKET.sub(b"@@SOCKET@@", b)
+    # only this saber's own names: game names like cd_phm_02_sword_0015_in in the scabbard pac_xml must stay, or its NoRender no longer
+    # matches the pac's submeshes and the scabbard shows (female 2H v2, 2026-12-09)
+    b = re.sub(rb"(?<!Prefab_)cd_phm_(0[12]_sword_%d)" % num, rb"cd_phw_\1", b)
+    b = b.replace(b"1_pc/1_phm/", b"1_pc/2_phw/").replace(b"1_pc/01_phm/", b"1_pc/02_phw/")
+    for k in keep: b = b.replace(b"@@SOCKET@@", k, 1)
+    return b
+
+
+def female_animset(num):
+    """all three move lists (1H + 2H + rapier, first one wins), clips of cd_phw_01_sword_<num>, default on; draw / sheathe rows first, then the
+    put-away (off) rows, then on, so the list stays under FEMALE_MAX_BYTES"""
+    fn = lambda k: "1_PC/2_PHW/Weapon/1_OneHandWeapon/cd_phw_01_sword_%d_%s.paa" % (num, k)
+    rows, seen = {"extend": [], "retract": [], "off": [], "on": []}, set()
+    for k in ("1h", "2h", "rapier"):
+        for nm, kind in re.findall(r'<AnimationInfo Name="([^"]+)" FileName="[^"]*_(on|off|extend|retract)\.paa"/>', open(os.path.join(TPL, "animset_%s.xml" % k), encoding="utf-8-sig").read()):
+            if nm.lower() in seen: continue
+            seen.add(nm.lower()); rows[kind].append('\t<AnimationInfo Name="%s" FileName="%s"/>' % (nm, fn(kind)))
+    head = ('﻿<!-- Lightsaber (female Kliff): blade slides out on draw, in on sheathe. Default = on; off while put away. -->\r\n'
+            '<AnimationSet Suffix="_AT_LSaber9460_00.paa" DefaultAnimation="%s">\r\n' % fn("on"))
+    out, size = [], len(head.encode()) + 40
+    for l in rows["extend"] + rows["retract"] + rows["off"] + rows["on"]:          # "on" repeats the default: dropped first
+        if size + len(l) + 2 > FEMALE_MAX_BYTES: break
+        out.append(l); size += len(l) + 2
+    return (head + "\r\n".join(out) + "\r\n</AnimationSet>\r\n").encode("utf-8"), len(out), sum(len(v) for v in rows.values())
+
+
+def female_kliff(F, targets, num):
+    G = {}
+    for k, v in F.items():
+        if k.endswith("matchingtable_phm.xml"): continue
+        if k.endswith(".animset.xml"): continue
+        k2 = k if k.startswith("0012/") else _female_bytes(k.encode(), num).decode()
+        G[k2] = v if k.startswith("0012/") or k.endswith(".dds") or k.endswith(".pac") else _female_bytes(v, num)
+    ft = os.path.join(TPL, "animset_female.xml")                          # the in-game tested list (female v3, 2026-12-09), made by female_animset(9806)
+    assert os.path.exists(ft), "data\templates\animset_female.xml missing"   # never fall back silently: the v1.0.2 lists have no put-away rows
+    ax = open(ft, "rb").read().replace(b"cd_phw_01_sword_9806_", b"cd_phw_01_sword_%d_" % num)
+    G["0009/character/descriptors/animationset/1_pc/2_phw/weapon/1_onehandweapon/cd_phw_01_sword_%d.animset.xml" % num] = ax
+    G["0009/character/descriptors/animationset/matchingtable_phw.xml"] = open(os.path.join(TPL, "matchingtable_phw.xml"), "rb").read()
+    targets = field.restring(targets, lambda t: _female_bytes(t.encode(), num).decode())
+    return G, targets, "matchingtable_phw.xml"
+
+
 def build(recipe, out_dir, ver="v1", log=print):
     t0 = time.time()
     name = recipe["name"].strip(); num = int(recipe["number"]); assert 9800 <= num <= 9899, "number must be 9800..9899"
@@ -112,7 +167,8 @@ def build(recipe, out_dir, ver="v1", log=print):
     F["0009/character/texture/sa%04d_lsb_disp.dds" % num] = dds.encode(np.zeros((256, 256), np.uint8), "BC4_UNORM")
     # ---- clips, animset, matchingtable
     tpl = open(os.path.join(TPL, "paa_template.paa"), "rb").read()
-    for k, v in clips.clips(tpl, pac_path, slide).items():
+    tk = {"ext": tuple(recipe["blade_ext"])} if recipe.get("blade_ext") else {}     # test override of the draw timing (frames, 30 fps)
+    for k, v in clips.clips(tpl, pac_path, slide, **tk).items():
         F["0009/character/motion/%s/%s_%s.paa" % (wf, newpac, k)] = v
     if bj["old"]:                               # White Horn: its tested list + the shared drawn-weapon moves (= animset_1h.xml); Dragon: default on, as tested
         ax = open(os.path.join(TPL, "animset_1h.xml") if bj["base"] == "whitehorn" else os.path.join(bd, "animset.xml"), "rb").read().replace(refpac, newpac.encode())
@@ -134,6 +190,9 @@ def build(recipe, out_dir, ver="v1", log=print):
     # ---- field.json, modinfo, item name
     targets = field.renumber(json.load(open(os.path.join(bd, "field_targets.json"))), R, bj["ref_title"], num, name, STOCK)
     assert field.leftovers(targets, R, num) == 0, "template number left in field targets"
+    female = bool(recipe.get("female_kliff")) and cls in ("1h", "2h")
+    if female:                                                                # Kliff on Damiane's body (female Kliff mods): her side of the files
+        F, targets, mtab = female_kliff(F, targets, num)
     pom = recipe["pommel"].split("/")[0] + " pommel" if recipe.get("pommel") not in hilt.NONE else "no pommel"
     parts_txt = (name, recipe["emitter"].split("/")[0], recipe["switch"].split("/")[0], recipe["grip"].split("/")[0] + ("" if recipe.get("grip2") in hilt.NONE else " + " + recipe["grip2"].split("/")[0]), pom,
                  finish if isinstance(finish, str) else "custom")
@@ -150,6 +209,8 @@ def build(recipe, out_dir, ver="v1", log=print):
                 "(every Builder saber ships the same %s). For game 2.06 (DMM 5.3.0 or newer)."
                 % (parts_txt + (C["word"], C["who"], bj["name"], bj["iid"], "on the back" if cls == "2h" else "on the hip", STOCK, mtab)))
         if cls == "dual": desc = desc.replace(" Sold at", " Buy two to dual wield (one in each hand). Sold at")
+    if female: desc = desc.replace("(every Builder saber ships the same", "Female Kliff version: for mods that put Kliff on Damiane's body and moves "
+                                    "(the saber uses Damiane's animation table; every Builder rapier and female Kliff saber ships the same")                               .replace(" for Kliff (", " for female Kliff (").replace(" for Kliff and Oongka (", " for female Kliff (")
     info = dict(title=name + " (shop)", version="1.0.0-" + ver, author=recipe.get("author", AUTHOR), description=recipe.get("description") or desc)
     langs = sorted(t["file"][len("localizationstring_"):-len(".paloc")] for t in targets if t["file"].startswith("localizationstring_"))
     root = "SA%d %s" % (num, name); zp = os.path.join(out_dir, "%s (shop)_%s (2.06).zip" % (name, ver)); os.makedirs(out_dir, exist_ok=True)
@@ -159,7 +220,7 @@ def build(recipe, out_dir, ver="v1", log=print):
         z.writestr(root + "/modinfo.json", json.dumps(dict(info, files_dir="files"), indent=2))
         z.writestr(root + "/%s - Item Name.json" % name, json.dumps(dict(item_key=1903100000 + num, name=name, languages=langs,
                    note="The in-game name is set inside the (shop).field.json; this file is for reference."), indent=2))
-    res = dict(zip=zp, name=name, number=num, key=1903100000 + num, slot=num - 7000, base=base, base_sword=dict(iid=bj["iid"], name=bj["name"], cls=cls, who=C["who"]), finish=finish, blade_rgb=rgb, slide=round(slide, 4),
+    res = dict(zip=zp, name=name, number=num, key=1903100000 + num, slot=num - 7000, base=base, base_sword=dict(iid=bj["iid"], name=bj["name"], cls=cls, who=C["who"]), female_kliff=female, finish=finish, blade_rgb=rgb, slide=round(slide, 4),
                blade_base_z=round(base_z, 4), hilt=dict(pac_z=[round(v, 4) for v in hinfo["pac_z"]], grip_z=[round(v, 4) for v in hinfo["grip_z"]],
                length_cm=round((hinfo["pac_z"][1] - hinfo["pac_z"][0]) * 100, 1), radius_cm=round(hinfo["radius"] * 100, 2),
                tris=int(len(H_["F"])), verts=int(len(H_["P"])), uv_tiles={p["id"]: p["tiles"] for p in pieces}),
