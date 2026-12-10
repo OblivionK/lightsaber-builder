@@ -18,6 +18,10 @@ from cdhash import H
 ROOT = os.path.dirname(HERE)
 DATA = os.path.join(getattr(sys, "_MEIPASS", ROOT), "data")
 TPL = os.path.join(DATA, "templates")
+SOUNDS = os.path.join(DATA, "sounds")                                       # v1.0.4: CC0 saber sound banks shipped in every saber zip (byte-identical, so sabers mount together)
+HAS_SOUNDS = os.path.isdir(os.path.join(SOUNDS, "files"))
+BEAMSWORD = 0x2B81FC64                                                      # materialmatchinfo key "BeamSword" (materialmatchinfo.dlc_01: Lumen DLC only, not used)
+SABER_MATERIAL = 0xD160D17B                                                 # materialmatchinfo key "flail" (base game, used by nothing else): its sound branch = the saber sounds in data/sounds
 OLDTPL = {"whitehorn": 13810, "white horn": 13810, "dragon": 13811}    # old recipes name the two first bases
 WFOLDER = "1_pc/1_phm/weapon/1_onehandweapon"
 CLASS = {"1h": dict(blade=None, dz=0.0, word="one-handed sword", who="Kliff"),            # blade None = blade.LENGTH (as before)
@@ -171,12 +175,14 @@ def build(recipe, out_dir, ver="v1", log=print):
     for k, v in clips.clips(tpl, pac_path, slide, **tk).items():
         F["0009/character/motion/%s/%s_%s.paa" % (wf, newpac, k)] = v
     if bj["old"]:                               # White Horn: its tested list + the shared drawn-weapon moves (= animset_1h.xml); Dragon: default on, as tested
-        ax = open(os.path.join(TPL, "animset_1h.xml") if bj["base"] == "whitehorn" else os.path.join(bd, "animset.xml"), "rb").read().replace(refpac, newpac.encode())
+        ax = open(os.path.join(os.environ.get("LSB_ANIMSETS") or TPL, "animset_1h.xml") if bj["base"] == "whitehorn" else os.path.join(bd, "animset.xml"), "rb").read().replace(refpac, newpac.encode())
     else:                                       # tools\make_animsets.py (1H = the tested White Horn list + shared drawn-weapon moves, v1.0.2)
-        ax = open(os.path.join(TPL, "animset_%s.xml" % cls), "rb").read()
+        ax = open(os.path.join(os.environ.get("LSB_ANIMSETS") or TPL, "animset_%s.xml" % cls), "rb").read()   # LSB_ANIMSETS: test lists
         ax = re.sub(rb"cd_ph[mw]_01_sword_9806", newpac.encode(), ax)
     assert newpac.encode() in ax and b"9806" not in ax
     F["0009/character/descriptors/animationset/%s/%s.animset.xml" % (wf, newpac)] = ax
+    if ('FileName="1_PC/%s_off.paa"' % newpac).encode() in ax:              # glide / dodge lists (2026-12-10): off rows use a short path to fit 520 KB
+        F["0009/character/motion/1_pc/%s_off.paa" % newpac] = F["0009/character/motion/%s/%s_off.paa" % (wf, newpac)]
     mtab = "matchingtable_phw.xml" if cls == "rapier" else "matchingtable_phm.xml"    # Damiane has her own table
     F["0009/character/descriptors/animationset/" + mtab] = open(os.path.join(TPL, mtab), "rb").read()
     # ---- icon (software render) + item icon xml
@@ -200,22 +206,34 @@ def build(recipe, out_dir, ver="v1", log=print):
         desc = ("%s: a lightsaber made with the Lightsaber Builder (%s emitter, %s switch, %s grip, %s; %s finish). A new one-handed sword for Kliff "
                 "(copies the %s): hilt only on the hip, the blade extends when drawn and retracts when sheathed. Works in either hand and dual wielded. "
                 "Sold at the equipment shop in Hernand and the camp equipment shop (stock %d). Refines to +10. Nothing in the game is replaced "
-                "(every Builder saber ships the same matchingtable_phm.xml). For game 2.06 (DMM 5.3.0 or newer)."
+                "(every Builder saber ships the same matchingtable_phm.xml). For game 2.07 (DMM 5.6.0 or newer)."
                 % (parts_txt + (bj["label"], STOCK)))
     else:
         desc = ("%s: a lightsaber made with the Lightsaber Builder (%s emitter, %s switch, %s grip, %s; %s finish). A new %s for %s (copies the %s, game item %d: "
                 "its moves, stats and refining): only the hilt shows %s, the blade extends when drawn and retracts when sheathed. "
                 "Sold at the equipment shop in Hernand and the camp equipment shop (stock %d). Refines to +10. Nothing in the game is replaced "
-                "(every Builder saber ships the same %s). For game 2.06 (DMM 5.3.0 or newer)."
+                "(every Builder saber ships the same %s). For game 2.07 (DMM 5.6.0 or newer)."
                 % (parts_txt + (C["word"], C["who"], bj["name"], bj["iid"], "on the back" if cls == "2h" else "on the hip", STOCK, mtab)))
         if cls == "dual": desc = desc.replace(" Sold at", " Buy two to dual wield (one in each hand). Sold at")
     if female: desc = desc.replace("(every Builder saber ships the same", "Female Kliff version: for mods that put Kliff on Damiane's body and moves "
                                     "(the saber uses Damiane's animation table; every Builder rapier and female Kliff saber ships the same")                               .replace(" for Kliff (", " for female Kliff (").replace(" for Kliff and Oongka (", " for female Kliff (")
+    if recipe.get("saber_sounds", HAS_SOUNDS):                              # v1.0.4: material "flail" (base game, unused): the shipped sound banks
+        for t in targets:                                                     # point its branch at the saber sounds; normal swords keep their sounds
+            if t["file"] != "iteminfo.pabgb": continue                       # (no Lumen DLC needed)
+            cl = [i for i in t["intents"] if i["op"] == "clone_record"][0]
+            ent = [p["new"] for p in cl["patches"] if p["path"] == "string_key"][0]
+            for fld in ("material_key", "material_match_info"): t["intents"].append(dict(op="set", key=cl["new_key"], entry=ent, field=fld, new=SABER_MATERIAL))
+        desc += " Lightsaber sounds: ignite, hum, swings and retract (CC0 sounds, see the CREDITS file); normal swords keep their own sounds."
+        if HAS_SOUNDS:                                                        # personal build: the same sound banks in every saber zip, so several sabers mount together
+            for dp, _, fs in os.walk(os.path.join(SOUNDS, "files")):
+                for fn in fs:
+                    fp = os.path.join(dp, fn); F[os.path.relpath(fp, os.path.join(SOUNDS, "files")).replace("\\", "/")] = open(fp, "rb").read()
     info = dict(title=name + " (shop)", version="1.0.0-" + ver, author=recipe.get("author", AUTHOR), description=recipe.get("description") or desc)
     langs = sorted(t["file"][len("localizationstring_"):-len(".paloc")] for t in targets if t["file"].startswith("localizationstring_"))
-    root = "SA%d %s" % (num, name); zp = os.path.join(out_dir, "%s (shop)_%s (2.06).zip" % (name, ver)); os.makedirs(out_dir, exist_ok=True)
+    root = "SA%d %s" % (num, name); zp = os.path.join(out_dir, "%s (shop)_%s (2.07).zip" % (name, ver)); os.makedirs(out_dir, exist_ok=True)
     with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as z:
         for k, v in F.items(): z.writestr(root + "/files/" + k, v)
+        if recipe.get("saber_sounds", HAS_SOUNDS) and os.path.isfile(os.path.join(SOUNDS, "CREDITS.txt")): z.write(os.path.join(SOUNDS, "CREDITS.txt"), root + "/Saber Sounds CREDITS.txt")
         z.writestr(root + "/%s (shop).field.json" % name, json.dumps(dict(modinfo=info, format=3, format_minor=1, targets=targets), indent=1))
         z.writestr(root + "/modinfo.json", json.dumps(dict(info, files_dir="files"), indent=2))
         z.writestr(root + "/%s - Item Name.json" % name, json.dumps(dict(item_key=1903100000 + num, name=name, languages=langs,

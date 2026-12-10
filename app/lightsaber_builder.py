@@ -4,6 +4,7 @@ r"""Lightsaber Builder - pick Jedi Survivor / Jedi Fallen Order hilt parts (they
         recipe keys: name, number (optional: next free), emitter, switch, grip, grip2 (optional second grip under the first), pommel ("none" = no pommel),
         grip_flip / grip2_flip (optional, true = grip end over end), grip_rot / grip2_rot (optional, degrees about the hilt axis),
         female_kliff (optional, 1H / 2H: Kliff on Damiane's body - the saber uses her side of the files and matchingtable_phw.xml),
+        saber_sounds (optional, default true: lightsaber sounds - material "flail" + the CC0 sound banks in every zip; false = normal sword sounds),
         finish, blade_rgb, base_sword (game item number of the base sword, e.g. 13810; old recipes: whitehorn / dragon)
   Screenshot: LightsaberBuilder.exe --screenshot FILE [--game survivor|fallen_order] [--select recipe.json]
 Item numbers 9808-9899 come from %APPDATA%/Lightsaber Builder/registry.json (dev: app/registry.json) (one entry per built saber; delete an entry to free its number).
@@ -102,7 +103,7 @@ def do_build(recipe, out_dir, register=True, log=say):
         r["sabers"] = [s for s in r["sabers"] if s["number"] != recipe["number"]]
         r["sabers"].append(dict(number=recipe["number"], name=recipe["name"], zip=os.path.abspath(res["zip"]), built=time.strftime("%Y-%m-%d %H:%M"),
                                 recipe={k: recipe[k] for k in ("emitter", "switch", "grip", "grip2", "pommel", "finish", "blade_rgb", "base_sword",
-                                                                 "grip_flip", "grip_rot", "grip2_flip", "grip2_rot", "female_kliff") if k in recipe}))
+                                                                 "grip_flip", "grip_rot", "grip2_flip", "grip2_rot", "female_kliff", "saber_sounds") if k in recipe}))
         r["sabers"].sort(key=lambda s: s["number"]); reg_save(r)
     return res
 

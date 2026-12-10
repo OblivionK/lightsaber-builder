@@ -1,6 +1,6 @@
 # Lightsaber Builder: source code and build steps
 
-This folder holds the full Python source of **LightsaberBuilder.exe** (Lightsaber Builder v1.0.4 for Crimson Desert 2.06).
+This folder holds the full Python source of **LightsaberBuilder.exe** (Lightsaber Builder v1.0.4 for Crimson Desert 2.07).
 The exe is a PyInstaller bundle of exactly these files plus a data folder. Nothing else is compiled into it.
 
 ## What is in here
@@ -27,7 +27,7 @@ What the app reads and writes:
 
 ## Data folder (not in this source folder)
 
-The `data` folder holds the hilt part meshes and textures, the part thumbnails, the base sword templates and the animation templates.
+The `data` folder holds the hilt part meshes and textures, the part thumbnails, the base sword templates, the animation templates and the saber sound banks (data/sounds, CC0, see its CREDITS.txt).
 - Part meshes are `.mesh` files: four numpy `.npy` arrays (P, N, F, UV) written one after another, with no compression and no archive.
 - This is game-derived data (converted parts and templates), not code, so it is not in the source. Get it from the release:
 

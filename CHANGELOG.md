@@ -1,8 +1,13 @@
 # Changelog
 
 ## v1.0.4
-- The blade no longer lights up while the saber is put away and the character plays an idle animation (night, cold, hot, desert, high place, waiting, map, waving, sitting...). The animation templates now list as blade off: Kliff's and Oongka's own idle variants (cd_kliff_basic_00 / cd_oongka_basic_00) for one- and two-handed sabers, and Damiane's put-away moves (cd_damian_basic_00: idles, relaxed walking, ship wheel...) for rapier sabers; the Female Kliff version gets both sets. The old put-away filter skipped every "damian" move because its attack filter matched "dam".
-- Sabers built with older versions keep the old behaviour. To get the fix, build the saber again with v1.0.4 and uninstall the old saber's mod.
+- For Crimson Desert 2.07 (the December 10 update) with DMM 5.6.0 or newer.
+- Lightsaber sounds built in: every saber ignites, hums, swings and retracts like a lightsaber, for Kliff, Oongka (two-handed and dual-wield heavy attacks too) and Damiane's rapier attacks. Normal swords keep their own sounds. No DLC needed. The sounds are CC0 (public domain) from freesound.org; the authors are listed in "Saber Sounds CREDITS.txt" in each saber's mod. Each saber's mod is now about 59 MB because it carries the sound files. They conflict with other mods that change the same weapon sound banks (sound/windows/*.bnk in group 0004).
+- No more blade lighting up on the hip or back while dodging or gliding with the saber put away. The blade also stays lit when you dodge with it drawn.
+- No more blade lighting up on the hip or back while punching, kicking or grabbing without a weapon (Kliff, Oongka, Damiane, Female Kliff). Damiane's kicks keep the blade lit, because her rapier combos use them.
+- No more blade lighting up during idle animations. When the saber is put away and the character plays an idle (night, cold, hot, desert, high place, waiting, looking at the map, waving, sitting...), the blade now stays off. Fixed for Kliff's and Oongka's one- and two-handed sabers, Damiane's rapier sabers (also her other put-away moves, like relaxed walking and the ship wheel) and the Female Kliff version.
+- Engine: the saber's material_key / material_match_info = "flail" (base game, used by no other item); data/sounds = saber Wwise banks: flail branch of the weapon material switches = saber sounds, attack events wrapped in a material switch (saber -> saber swing, anything else -> the original). animset_1h/2h list sheathed dodge/glide clips as blade off.
+- Sabers built with older versions keep the old behaviour. To get the fixes, build the saber again with v1.0.4 and uninstall the old saber's mod.
 
 ## v1.0.3
 - The blade no longer stays lit on the hip or back: Kliff's and Oongka's one- and two-handed sabers list the put-away (sheathed) idle and walk moves as blade off, so the blade is lit only while drawn (new animset_1h / animset_2h templates).

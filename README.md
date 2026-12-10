@@ -1,6 +1,6 @@
 # Lightsaber Builder for Crimson Desert
 
-A small Windows app that builds your own lightsabers for **Crimson Desert 2.06**. You pick the hilt parts (from Star Wars Jedi: Survivor and Jedi: Fallen Order), the finish, the blade colour, the base sword and the name. It then writes a ready-to-install DMM mod zip. Each saber is a new shop item: the blade slides out when drawn and back in when sheathed.
+A small Windows app that builds your own lightsabers for **Crimson Desert 2.07**. You pick the hilt parts (from Star Wars Jedi: Survivor and Jedi: Fallen Order), the finish, the blade colour, the base sword and the name. It then writes a ready-to-install DMM mod zip. Each saber is a new shop item: the blade slides out when drawn and back in when sheathed.
 
 - **Mod page and download:** https://www.nexusmods.com/crimsondesert/mods/4827
 - **Build from source:** see [BUILD.md](BUILD.md)
